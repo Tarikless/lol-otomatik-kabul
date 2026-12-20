@@ -111,6 +111,7 @@ class Planner:
         self._done: set[int] = set()          # tamamlanmış (kilit/ban) eylem kimlikleri
         self._game = None
         self.status: tuple[str, dict] = ("cs_idle", {})
+        self.ban_note = ""
         self.shown_champion: int | None = None
 
     def manual(self, champion_id: int) -> None:
@@ -138,15 +139,22 @@ class Planner:
     # --- ban ---
     def _ban(self, session, settings, bannable, now) -> list[Action]:
         a = _mine(session, "ban")
-        if not a or not a.get("isInProgress") or a["id"] in self._done or not settings.toggles.get("ban"):
+        if not a:
+            self.ban_note = "ban eylemi yok"
+            return []
+        if not a.get("isInProgress") or a["id"] in self._done or not settings.toggles.get("ban"):
+            self.ban_note = f"ban bekleniyor (sırada={a.get('isInProgress')}, yapıldı={a['id'] in self._done}, açık={settings.toggles.get('ban')})"
             return []
         cur = a.get("championId") or 0
         if cur and cur not in self._mine_bans:
+            self.ban_note = f"kullanıcı kendisi banlıyor ({cur})"
             return []  # kullanıcı kendisi banlıyor
         taken = _banned(session) | _ally_claims(session)
         cand = next((c for c in settings.bans if c and c not in taken and (not bannable or c in bannable)), None)
         if cand is None:
+            self.ban_note = f"uygun ban yok (liste={settings.bans}, alınmış={sorted(taken)}, banlanabilir={len(bannable)})"
             return []
+        self.ban_note = f"ban {cand}"
         seen = self._ban_seen.setdefault(a["id"], now)
         left = BAN_DELAY - (now - seen)
         if left > 0:

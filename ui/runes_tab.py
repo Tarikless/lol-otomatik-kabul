@@ -67,6 +67,14 @@ class RunesTab:
         self.lane = lane or self._lane_of(cid)
         self.build()
 
+    def follow(self, cid: int, lane: str | None, visible: bool) -> None:
+        """Şampiyon seçiminde gösterilen şampiyon değişince sekme onu seçer (öneriler kendiliğinden gelir)."""
+        if (cid, lane or self.lane) == (self.cid, self.lane):
+            return
+        self.cid, self.lane = cid, lane or self._lane_of(cid)
+        if visible:
+            self.build()
+
     def _lane_of(self, cid) -> str:
         return next((l for l in LANES if cid in self.ctx.settings.picks[l]), self.lane)
 
@@ -93,6 +101,8 @@ class RunesTab:
             b.grid(row=i // 8, column=i % 8, sticky="w", padx=3, pady=3)
         self._suggestions()
         self._editor()
+        if self.sugg_for != (self.cid, self.lane):
+            self.frame.after(50, self._fetch)  # öneriler butona basmadan gelsin
         label(self.frame, t("disclaimer"), 8, fg=T.DIM, wrap=900).pack(fill="x", pady=(14, 0))
 
     def _suggestions(self):

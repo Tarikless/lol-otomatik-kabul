@@ -155,7 +155,7 @@ class App:
         self.scrolls[key].to_top()
         if key == "champs":
             self.champs_tab.refresh()
-        if key == "runes" and self.runes_tab.cid is None:
+        if key == "runes":
             self.runes_tab.build()
 
     def loading(self, text=None):
@@ -219,6 +219,8 @@ class App:
             last = self.messages.get_nowait()
         if last is not None and self.main_tab:
             self.main_tab.update(last)
+            if last.phase == "ChampSelect" and last.shown:
+                self.runes_tab.follow(last.shown, last.lane, visible=self.tab == "runes")
         self.root.after(200, self.pump)
 
     def on_close(self):
