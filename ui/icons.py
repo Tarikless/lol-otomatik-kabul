@@ -21,13 +21,19 @@ class IconCache:
         self._poll()
 
     def _poll(self):
+        todo = []  # aynı yenileme bu turda bir kez çalışsın (sekme onlarca kez baştan çizilmesin)
         while not self._done.empty():
             path_key = self._done.get_nowait()
-            for cb in self._pending.pop(path_key, []):
-                try:
-                    cb()
-                except Exception:  # bileşen kapanmış olabilir
-                    pass
+            with self._lock:
+                cbs = self._pending.pop(path_key, [])
+            for cb in cbs:
+                if cb not in todo:
+                    todo.append(cb)
+        for cb in todo:
+            try:
+                cb()
+            except Exception:  # bileşen kapanmış olabilir
+                pass
         self.root.after(120, self._poll)
 
     def get(self, kind: str, file: str, size: int, gray: bool = False, round_: bool = False,
@@ -48,7 +54,7 @@ class IconCache:
         with self._lock:
             first = pkey not in self._pending
             self._pending.setdefault(pkey, [])
-            if on_ready:
+            if on_ready and on_ready not in self._pending[pkey]:
                 self._pending[pkey].append(on_ready)
         if first:
             def work():
