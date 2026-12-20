@@ -107,9 +107,14 @@ class LcuClient:
         self.ctx.check_hostname = False
         self.ctx.verify_mode = ssl.CERT_NONE
 
-    def request(self, method: str, path: str) -> tuple[int, object | None]:
-        data = b"" if method == "POST" else None
-        req = urllib.request.Request(self.base + path, data=data, method=method, headers=self.headers)
+    def request(self, method: str, path: str, body: object | None = None) -> tuple[int, object | None]:
+        headers = dict(self.headers)
+        if body is not None:
+            data = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+        else:
+            data = b"" if method in ("POST", "PUT", "PATCH") else None
+        req = urllib.request.Request(self.base + path, data=data, method=method, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=self.timeout, context=self.ctx) as resp:
                 status, body = resp.status, resp.read()

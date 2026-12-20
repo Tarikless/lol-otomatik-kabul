@@ -1,0 +1,45 @@
+"""Rün sayfası ve sihirdar büyülerini istemciye yükleme.
+
+Kullanıcının kendi rün sayfalarına asla dokunulmaz: yalnızca adı PREFIX ile başlayan, bu uygulamanın
+oluşturduğu sayfa silinip yeniden oluşturulur. Yer yoksa hiçbir şey silinmez.
+"""
+from __future__ import annotations
+
+PREFIX = "LoL Auto: "
+FLASH = 4
+
+
+def apply_runes(client, page: dict, champion_name: str) -> str:
+    """Döner: i18n durum anahtarı (cs_runes_ok | cs_runes_full | cs_runes_err)."""
+    status, pages = client.request("GET", "/lol-perks/v1/pages")
+    if status != 200 or not isinstance(pages, list):
+        return "cs_runes_err"
+    for p in pages:
+        if str(p.get("name", "")).startswith(PREFIX) and p.get("isDeletable", True):
+            client.request("DELETE", f"/lol-perks/v1/pages/{p['id']}")
+            pages = [x for x in pages if x is not p]
+    status, inv = client.request("GET", "/lol-perks/v1/inventory")
+    owned = inv.get("ownedPageCount") if status == 200 and isinstance(inv, dict) else None
+    used = sum(1 for p in pages if p.get("isDeletable"))
+    if owned is not None and used >= owned:
+        return "cs_runes_full"
+    body = {
+        "name": PREFIX + champion_name,
+        "primaryStyleId": page["primaryStyleId"],
+        "subStyleId": page["subStyleId"],
+        "selectedPerkIds": list(page["selectedPerkIds"]),
+        "current": True,
+    }
+    status, _ = client.request("POST", "/lol-perks/v1/pages", body)
+    return "cs_runes_ok" if 200 <= status < 300 else "cs_runes_err"
+
+
+def apply_spells(client, spells: list[int], flash_key: str) -> None:
+    """Sıçra varsa seçilen tuşa (D = 1. büyü, F = 2. büyü) yerleşir; yoksa op.gg sırası korunur."""
+    if len(spells) != 2:
+        return
+    a, b = spells
+    if FLASH in spells:
+        other = b if a == FLASH else a
+        a, b = (FLASH, other) if flash_key == "D" else (other, FLASH)
+    client.request("PATCH", "/lol-champ-select/v1/session/my-selection", {"spell1Id": a, "spell2Id": b})

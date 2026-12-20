@@ -1,6 +1,6 @@
 @echo off
 REM Tek dosyalik LoLOtomatikKabul.exe olusturur (dist klasorunde).
-python -m pip install --upgrade psutil pyinstaller || goto :err
+python -m pip install --upgrade -r requirements.txt pyinstaller || goto :err
 python -m PyInstaller --onefile --windowed --name LoLOtomatikKabul app.py || goto :err
 echo.
 echo Hazir: dist\LoLOtomatikKabul.exe

@@ -1,26 +1,39 @@
-"""Maç bulununca gecikmeli otomatik kabul. Her tick() bir yoklama yapar ve durum metni döndürür."""
+"""Ana döngü: her tick() istemciyi bir kez yoklar; maç bulununca gecikmeli kabul eder, şampiyon seçiminde
+champselect.Planner'ın kararlarını uygular, gösterilen şampiyon değişince rün ve büyüleri yükler.
+tick() ayarlardaki dilde durum metni döndürür; ayrıntılar self.snapshot'ta.
+"""
 from __future__ import annotations
 
 import math
+import threading
 import time
+from dataclasses import dataclass, field
 from typing import Callable
 
+import i18n
+from champselect import Planner, duo_partner, my_lane
 from lcu import Credentials, LcuClient, LcuError, find_credentials
+from opgg import LANE_TO_OPGG, OpggError
+from runes import apply_runes, apply_spells
+from settings import Settings
 
-PHASE_TEXT = {
-    "None": "İstemci açık",
-    "Lobby": "Lobide",
-    "Matchmaking": "Sırada, maç aranıyor…",
-    "CheckedIntoTournament": "Turnuvaya kayıtlı",
-    "ChampSelect": "Şampiyon seçimi",
-    "GameStart": "Oyun başlıyor",
-    "InProgress": "Oyunda",
-    "Reconnect": "Oyuna yeniden bağlan",
-    "WaitingForStats": "Maç sonu istatistikleri bekleniyor",
-    "PreEndOfGame": "Maç bitti",
-    "EndOfGame": "Maç bitti",
-}
-WAITING = "İstemci bekleniyor…"
+PHASES = {"None", "Lobby", "Matchmaking", "CheckedIntoTournament", "ChampSelect", "GameStart", "InProgress",
+          "Reconnect", "WaitingForStats", "PreEndOfGame", "EndOfGame"}
+CS = "/lol-champ-select/v1/session"
+
+
+def _thread(fn: Callable[[], None]) -> None:
+    threading.Thread(target=fn, daemon=True).start()
+
+
+@dataclass
+class Snapshot:
+    status: str = ""
+    phase: str | None = None
+    lane: str | None = None           # benim koridorum (istemci adı)
+    shown: int | None = None          # gösterilen/kilitlenen şampiyonum
+    their: list = field(default_factory=list)  # rakiplerin seçtiği şampiyonlar
+    partner: int | None = None        # ikili ortağımın şampiyonu
 
 
 class AutoAccepter:
@@ -30,64 +43,156 @@ class AutoAccepter:
         make_client: Callable[[Credentials], LcuClient] = LcuClient,
         delay: float = 2.5,
         clock: Callable[[], float] = time.monotonic,
+        settings: Settings | None = None,
+        opgg=None,
+        run_async: Callable[[Callable[[], None]], None] = _thread,
     ):
         self.find = find
         self.make_client = make_client
         self.delay = delay
         self.clock = clock
-        self.enabled = True
+        self.settings = settings or Settings()
+        self.opgg = opgg
+        self.run_async = run_async
+        self.alias_of: Callable[[int], str | None] = lambda cid: None  # şampiyon id -> op.gg/Riot alias
+        self.name_of: Callable[[int], str] = lambda cid: str(cid)
+        self.snapshot = Snapshot()
+        self.planner = Planner()
         self._client = None
-        self._ready_since: float | None = None  # bu ready-check ilk ne zaman görüldü
+        self._ready_since: float | None = None
         self._accept_sent = False
+        self._applied: int | None = None  # rün/büyü uygulanan şampiyon
+        self._rune_note = ""
+
+    # eski arayüz: pencere düğmesi
+    @property
+    def enabled(self) -> bool:
+        return self.settings.toggles["accept"]
+
+    @enabled.setter
+    def enabled(self, v: bool) -> None:
+        self.settings.toggles["accept"] = v
+
+    def t(self, key: str, **kw) -> str:
+        return i18n.t(key, self.settings.lang, **kw)
+
+    def manual_pick(self, champion_id: int) -> None:
+        self.planner.manual(champion_id)
 
     def tick(self) -> str:
         try:
-            return self._tick()
+            text = self._tick()
         except LcuError:
             self._client = None
             self._reset()
-            return WAITING
+            self.snapshot = Snapshot(phase=None)
+            text = self.t("st_waiting")
+        self.snapshot.status = text
+        return text
 
     def _reset(self):
         self._ready_since = None
         self._accept_sent = False
+
+    def _leave_champ_select(self):
+        self.planner.reset()
+        self._applied = None
+        self._rune_note = ""
 
     def _tick(self) -> str:
         if self._client is None:
             creds = self.find()
             if creds is None:
                 self._reset()
-                return WAITING
+                self.snapshot = Snapshot()
+                return self.t("st_waiting")
             self._client = self.make_client(creds)
 
         status, phase = self._client.request("GET", "/lol-gameflow/v1/gameflow-phase")
         if status != 200 or not isinstance(phase, str):
-            return "İstemci yükleniyor…"
-        if phase != "ReadyCheck":
-            self._reset()
-            return PHASE_TEXT.get(phase, f"Durum: {phase}")
-        return self._ready_check()
+            return self.t("st_loading")
+        if phase != "ChampSelect":
+            self._leave_champ_select()
+            self.snapshot = Snapshot(phase=phase)
+        if phase == "ReadyCheck":
+            return self._ready_check()
+        self._reset()
+        if phase == "ChampSelect":
+            return self._champ_select()
+        return self.t(f"ph_{phase}") if phase in PHASES else self.t("ph_other", phase=phase)
 
+    # ---- kabul ----
     def _ready_check(self) -> str:
         now = self.clock()
         if self._ready_since is None:
             self._ready_since = now
-
         status, rc = self._client.request("GET", "/lol-matchmaking/v1/ready-check")
         response = rc.get("playerResponse") if status == 200 and isinstance(rc, dict) else None
         if response == "Accepted":
-            return "Maç kabul edildi ✔"
+            return self.t("st_accepted")
         if response == "Declined":
-            return "Maçı reddettin"
+            return self.t("st_declined")
         if not self.enabled:
-            return "Maç bulundu (otomatik kabul kapalı)"
+            return self.t("st_found_off")
         if self._accept_sent:
-            return "Kabul gönderildi…"
-
+            return self.t("st_accept_sent")
         remaining = self.delay - (now - self._ready_since)
         if remaining > 0:
-            return f"Maç bulundu! {math.ceil(remaining)} sn içinde kabul edilecek"
-
+            return self.t("st_found_in", n=math.ceil(remaining))
         self._client.request("POST", "/lol-matchmaking/v1/ready-check/accept")
         self._accept_sent = True
-        return "Maç kabul edildi ✔"
+        return self.t("st_accepted")
+
+    # ---- şampiyon seçimi ----
+    def _ids(self, path: str) -> set[int]:
+        status, data = self._client.request("GET", path)
+        return set(data) if status == 200 and isinstance(data, list) else set()
+
+    def _champ_select(self) -> str:
+        status, session = self._client.request("GET", CS)
+        if status != 200 or not isinstance(session, dict):
+            return self.t("ph_ChampSelect")
+        pickable = self._ids("/lol-champ-select/v1/pickable-champion-ids")
+        bannable = self._ids("/lol-champ-select/v1/bannable-champion-ids")
+        for a in self.planner.step(session, self.settings, pickable, bannable, self.clock()):
+            if a.kind in ("hover", "ban_hover"):
+                self._client.request("PATCH", f"{CS}/actions/{a.action_id}", {"championId": a.champion_id})
+            else:
+                self._client.request("POST", f"{CS}/actions/{a.action_id}/complete")
+        lane = my_lane(session, self.settings)
+        shown = self.planner.shown_champion
+        self.snapshot = Snapshot(
+            phase="ChampSelect", lane=lane, shown=shown,
+            their=[p.get("championId") for p in session.get("theirTeam") or [] if p.get("championId")],
+            partner=duo_partner(session, lane),
+        )
+        if shown and shown != self._applied:
+            self._applied = shown
+            self._apply_loadout(shown, lane)
+        key, kw = self.planner.status
+        kw = {k: (self.name_of(v) if k == "champ" else v) for k, v in kw.items()}
+        text = self.t(key, **kw) if key != "cs_idle" else self.t("ph_ChampSelect")
+        return f"{text} · {self._rune_note}" if self._rune_note else text
+
+    def _apply_loadout(self, champ: int, lane: str) -> None:
+        self._rune_note = ""
+        page = self.settings.runes.get(str(champ))
+        if self.settings.toggles.get("runes") and page:
+            self._rune_note = self.t(apply_runes(self._client, page, self.name_of(champ)))
+        alias = self.alias_of(champ)
+        if not (self.settings.toggles.get("spells") and self.opgg and alias):
+            return
+        client, flash = self._client, self.settings.flash_key
+
+        def job():
+            try:
+                build = self.opgg.build(alias, LANE_TO_OPGG.get(lane, "mid"))
+            except OpggError:
+                return
+            if self._applied == champ and build.spells:
+                try:
+                    apply_spells(client, build.spells, flash)
+                except LcuError:
+                    pass
+
+        self.run_async(job)
