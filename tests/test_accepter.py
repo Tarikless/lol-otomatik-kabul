@@ -123,3 +123,93 @@ def test_unknown_phase_shown_raw():
     lcu.phase = "SomethingNew"
     acc, _, _ = make(lcu)
     assert acc.tick() == "Durum: SomethingNew"
+
+
+# ---- şampiyon seçimi ----
+from opgg import Build
+from settings import Settings
+
+SESSION = {
+    "gameId": 7, "localPlayerCellId": 2,
+    "myTeam": [{"cellId": 2, "assignedPosition": "middle", "championId": 0, "championPickIntent": 0}],
+    "theirTeam": [{"cellId": 6, "championId": 122}],
+    "actions": [[{"id": 10, "actorCellId": 2, "type": "pick", "championId": 0, "completed": False, "isInProgress": False, "isAllyAction": True}]],
+    "bans": {"myTeamBans": [], "theirTeamBans": []},
+    "timer": {"adjustedTimeLeftInPhase": 30000},
+}
+PAGE = {"primaryStyleId": 8100, "subStyleId": 8200, "selectedPerkIds": [8112, 8143, 8140, 8135, 8226, 8210, 5008, 5008, 5001]}
+
+
+class CsLcu:
+    def __init__(self):
+        import copy
+        self.session = copy.deepcopy(SESSION)
+        self.calls = []
+
+    def request(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        if path == "/lol-gameflow/v1/gameflow-phase":
+            return 200, "ChampSelect"
+        if path == "/lol-champ-select/v1/session":
+            return 200, self.session
+        if path.endswith("-champion-ids"):
+            return 200, [103, 61, 134, 157]
+        if method == "PATCH" and "/actions/" in path:
+            self.session["actions"][0][0]["championId"] = body["championId"]
+            return 204, None
+        if path == "/lol-perks/v1/pages" and method == "GET":
+            return 200, []
+        if path == "/lol-perks/v1/inventory":
+            return 200, {"ownedPageCount": 5}
+        return 200, {}
+
+
+class FakeOpgg:
+    def __init__(self):
+        self.asked = []
+
+    def build(self, alias, pos):
+        self.asked.append((alias, pos))
+        return Build([14, 4], [], [], None, [], [], 50.0, 100)
+
+
+def make_cs(settings):
+    lcu = CsLcu()
+    op = FakeOpgg()
+    acc = AutoAccepter(find=lambda: Credentials(1, "p"), make_client=lambda c: lcu, clock=FakeClock(),
+                       settings=settings, opgg=op, run_async=lambda f: f())
+    return acc, lcu, op
+
+
+def test_champ_select_hovers_first_choice():
+    acc, lcu, _ = make_cs(Settings())
+    acc.tick()
+    assert ("PATCH", "/lol-champ-select/v1/session/actions/10", {"championId": 103}) in lcu.calls
+
+
+def test_runes_and_spells_applied_once_for_shown_champion():
+    s = Settings()
+    s.runes["103"] = PAGE
+    acc, lcu, op = make_cs(s)
+    acc.alias_of = {103: "ahri"}.get
+    acc.tick()
+    acc.tick()
+    acc.tick()
+    posts = [c for c in lcu.calls if c[:2] == ("POST", "/lol-perks/v1/pages")]
+    assert len(posts) == 1 and posts[0][2]["selectedPerkIds"] == PAGE["selectedPerkIds"]
+    spells = [c for c in lcu.calls if c[1] == "/lol-champ-select/v1/session/my-selection"]
+    assert spells == [("PATCH", "/lol-champ-select/v1/session/my-selection", {"spell1Id": 4, "spell2Id": 14})]
+    assert op.asked == [("ahri", "mid")]
+    assert acc.snapshot.shown == 103 and acc.snapshot.lane == "middle" and acc.snapshot.their == [122]
+
+
+def test_runes_and_spells_off():
+    s = Settings()
+    s.runes["103"] = PAGE
+    s.toggles["runes"] = s.toggles["spells"] = False
+    acc, lcu, op = make_cs(s)
+    acc.alias_of = {103: "ahri"}.get
+    acc.tick()
+    acc.tick()
+    assert not [c for c in lcu.calls if c[0] == "POST" and "perks" in c[1]]
+    assert op.asked == []
