@@ -81,6 +81,7 @@ class AutoAccepter:
         self._ready_since: float | None = None
         self._accept_sent = False
         self._applied: int | None = None  # rün/büyü uygulanan şampiyon
+        self._applied_page: dict | None = None  # istemciye en son yazılan rün sayfası
         self._rune_note = ""
 
     # eski arayüz: pencere düğmesi
@@ -116,6 +117,7 @@ class AutoAccepter:
     def _leave_champ_select(self):
         self.planner.reset()
         self._applied = None
+        self._applied_page = None
         self._rune_note = ""
 
     def _tick(self) -> str:
@@ -185,6 +187,11 @@ class AutoAccepter:
         if shown and shown != self._applied:
             self._applied = shown
             self._apply_loadout(shown, lane)
+        elif shown and self.settings.toggles.get("runes"):
+            # Seçim sırasında Rünler sekmesinde başka bir sayfa seçildi/düzenlendi: hemen yeniden yaz.
+            page = self.settings.runes.get(str(shown))
+            if page and page != self._applied_page:
+                self._set_runes(shown, page, "kayıtlı, değişti")
         key, kw = self.planner.status
         if self.planner.ban_note != getattr(self, "_ban_logged", None):
             self._ban_logged = self.planner.ban_note
@@ -236,6 +243,7 @@ class AutoAccepter:
         self.run_async(job)
 
     def _set_runes(self, champ: int, page: dict, source: str, client=None) -> None:
+        self._applied_page = {k: (list(v) if isinstance(v, list) else v) for k, v in page.items()}
         result = apply_runes(client or self._client, page, self.name_of(champ), self.settings.overwrite_runes, self.log)
         self.log(f"runes champ={champ} ({source}) -> {result}")
         self._rune_note = self.t(result)
