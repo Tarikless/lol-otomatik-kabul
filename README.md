@@ -18,6 +18,7 @@ the keyboard it shows op.gg's best build, counters and synergies for your champi
 | **Summoner spells** | Sets the spells of op.gg's highest win rate build, with Flash on the key you choose (D or F). |
 | **Build panel** | Starter items, core items in order, boots, late game options and skill order from op.gg. |
 | **Matchup panel** | Once your lane opponent picks, the 5 champions with the best win rate against them (from op.gg). "Show" hovers that champion. |
+| **In-game panel** | While you play: game time, team kills and the estimated gold difference (from the value of the items both teams hold, via Riot's local Live Client Data API), plus your champion's build with the items you already own ticked. |
 | **Synergy panel** | The 5 champions that win most with your duo partner (bot ↔ support, top/mid → jungle, jungle → mid). |
 
 Every automatic action has its own on/off switch. The panels only suggest: they never change your auto pick order.
