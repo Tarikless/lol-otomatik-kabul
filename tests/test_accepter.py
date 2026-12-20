@@ -234,3 +234,20 @@ def test_no_saved_page_uses_opgg_first_page():
     assert len(posts) == 1
     assert posts[0][2]["primaryStyleId"] == 8100 and posts[0][2]["selectedPerkIds"][0] == 8112
     assert ("runes", "ahri", "mid") in op.asked
+
+
+def test_rune_choice_during_champ_select_is_applied_again():
+    lcu = CsLcu()
+    op = FakeOpggRunes()
+    s = Settings()
+    acc = AutoAccepter(find=lambda: Credentials(1, "p"), make_client=lambda c: lcu, clock=FakeClock(),
+                       settings=s, opgg=op, run_async=lambda f: f())
+    acc.alias_of = {103: "ahri"}.get
+    acc.tick()
+    acc.tick()
+    other = {"primaryStyleId": 8200, "subStyleId": 8100, "selectedPerkIds": [8229, 8226, 8210, 8237, 8143, 8135, 5008, 5008, 5001]}
+    s.runes["103"] = other  # kullanıcı seçim sırasında Rünler sekmesinde başka sayfa seçti
+    acc.tick()
+    acc.tick()
+    posts = [c[2]["selectedPerkIds"] for c in lcu.calls if c[:2] == ("POST", "/lol-perks/v1/pages")]
+    assert posts == [[8112, 8143, 8140, 8135, 8226, 8210, 5008, 5008, 5001], other["selectedPerkIds"]]
