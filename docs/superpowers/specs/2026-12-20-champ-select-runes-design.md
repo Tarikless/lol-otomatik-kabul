@@ -66,6 +66,9 @@ Uygulama arkadaşlara exe olarak dağıtılıyor: tüm ayarlar pencereden yapıl
 - **Öneri seçimi:** 3 öneri gösterilir, kullanıcı seçer (kullanıcının kararı); otomatik en popüler değil.
 - **Kilitleme zamanı:** süre sonu (kullanıcının kararı); hover hemen.
 - **Arayüz:** demodaki 3 sekme (Ana ekran / Şampiyonlar / Rünler) tkinter `ttk.Notebook` ile.
+- **Renkler (kullanıcının kararı):** siyah tema; arka plan `#000000`/`#0a0a0a`, paneller `#141414`,
+  kenarlıklar `#262626`; vurgu koyu yeşil `#1f7a4d` (üstünde beyaz yazı), çizgi/kenar vurgusu `#2e9e63`;
+  metin `#f0e6d2`, ikincil metin `#a09b8c`. Mevcut mavi/turkuaz renkler kaldırılır.
 
 ## Yapı (kod)
 - `lcu.py`: `request(method, path, body=None)`.
