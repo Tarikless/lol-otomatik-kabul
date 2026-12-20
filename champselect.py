@@ -9,6 +9,7 @@ Kurallar (tasarım dokümanı):
 from __future__ import annotations
 
 import math
+import time
 from dataclasses import dataclass
 from typing import Callable
 
@@ -87,6 +88,16 @@ def enemy_laner(session: dict, lane: str, main_pos: Callable[[int], str | None])
     return None
 
 
+def time_left_ms(session: dict, epoch_ms: float) -> float:
+    """İstemci kalan süreyi internalNowInEpochMs anındaki anlık görüntü olarak verir; o andan beri geçen süre düşülür."""
+    timer = session.get("timer") or {}
+    left = timer.get("adjustedTimeLeftInPhase") or 0
+    snap = timer.get("internalNowInEpochMs")
+    if snap:
+        left -= max(0.0, epoch_ms - snap)
+    return left
+
+
 class Planner:
     def __init__(self):
         self.reset()
@@ -108,7 +119,10 @@ class Planner:
         self._manual = True
         self._mine_picks.add(champion_id)
 
-    def step(self, session: dict, settings: Settings, pickable: set[int], bannable: set[int], now: float) -> list[Action]:
+    def step(self, session: dict, settings: Settings, pickable: set[int], bannable: set[int], now: float,
+             epoch_ms: float | None = None) -> list[Action]:
+        """now: süre ölçmek için monoton saat (sn). epoch_ms: duvar saati (ms), istemci zamanlayıcısıyla karşılaştırmak için."""
+        self._epoch_ms = time.time() * 1000 if epoch_ms is None else epoch_ms
         game = session.get("gameId")
         if game != self._game:
             force, manual = self._force, self._manual
@@ -177,7 +191,7 @@ class Planner:
             self.shown_champion = target
             self.status = ("cs_manual" if self._manual else "cs_showing", {"champ": target})
         if a.get("isInProgress") and target and settings.toggles.get("pick"):
-            left = (session.get("timer") or {}).get("adjustedTimeLeftInPhase") or 0
+            left = time_left_ms(session, self._epoch_ms)
             if left <= LOCK_AT_MS and ok(target):
                 self._done.add(a["id"])
                 self.status = ("cs_locked", {"champ": target})
