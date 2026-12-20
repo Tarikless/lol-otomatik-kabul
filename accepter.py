@@ -186,6 +186,9 @@ class AutoAccepter:
             self._applied = shown
             self._apply_loadout(shown, lane)
         key, kw = self.planner.status
+        if self.planner.ban_note != getattr(self, "_ban_logged", None):
+            self._ban_logged = self.planner.ban_note
+            self.log(f"ban: {self.planner.ban_note}")
         if (key, kw.get("champ")) != getattr(self, "_logged", None):
             self._logged = (key, kw.get("champ"))
             mine = [a for g in session.get("actions") or [] for a in g if a.get("actorCellId") == session.get("localPlayerCellId")]
@@ -195,28 +198,44 @@ class AutoAccepter:
         return f"{text} · {self._rune_note}" if self._rune_note else text
 
     def _apply_loadout(self, champ: int, lane: str) -> None:
+        """Gösterilen şampiyon değişince: rünler (kayıtlı sayfa, yoksa op.gg'nin 1. sayfası) ve büyüler (op.gg build)."""
         self._rune_note = ""
         page = self.settings.runes.get(str(champ))
-        if self.settings.toggles.get("runes") and page:
-            result = apply_runes(self._client, page, self.name_of(champ), self.settings.overwrite_runes)
-            self.log(f"runes champ={champ} -> {result}")
-            self._rune_note = self.t(result)
+        runes_on = self.settings.toggles.get("runes")
+        if runes_on and page:
+            self._set_runes(champ, page, "kayıtlı")
         alias = self.alias_of(champ)
-        if self.settings.toggles.get("runes") and not page:
-            self.log(f"runes champ={champ} -> kayıtlı rün sayfası yok")
-        if not (self.settings.toggles.get("spells") and self.opgg and alias):
+        want_opgg_runes = runes_on and not page and self.opgg and alias
+        want_spells = self.settings.toggles.get("spells") and self.opgg and alias
+        if runes_on and not page and not want_opgg_runes:
+            self.log(f"runes champ={champ} -> kayıtlı sayfa yok, op.gg kullanılamıyor")
+        if not (want_opgg_runes or want_spells):
             return
+        pos = LANE_TO_OPGG.get(lane, "mid")
         client, flash = self._client, self.settings.flash_key
 
         def job():
-            try:
-                build = self.opgg.build(alias, LANE_TO_OPGG.get(lane, "mid"))
-            except OpggError:
-                return
-            if self._applied == champ and build.spells:
+            if want_opgg_runes:
                 try:
-                    apply_spells(client, build.spells, flash)
-                except LcuError:
-                    pass
+                    pages = self.opgg.rune_pages(alias, pos)
+                    if pages and self._applied == champ:
+                        p = pages[0]
+                        self._set_runes(champ, {"primaryStyleId": p.primary, "subStyleId": p.sub,
+                                                "selectedPerkIds": list(p.perks)}, "op.gg", client)
+                except (OpggError, LcuError) as e:
+                    self.log(f"runes champ={champ} op.gg -> {e}")
+            if want_spells:
+                try:
+                    build = self.opgg.build(alias, pos)
+                    if self._applied == champ and build.spells:
+                        apply_spells(client, build.spells, flash)
+                        self.log(f"spells champ={champ} -> {build.spells}")
+                except (OpggError, LcuError) as e:
+                    self.log(f"spells champ={champ} -> {e}")
 
         self.run_async(job)
+
+    def _set_runes(self, champ: int, page: dict, source: str, client=None) -> None:
+        result = apply_runes(client or self._client, page, self.name_of(champ), self.settings.overwrite_runes, self.log)
+        self.log(f"runes champ={champ} ({source}) -> {result}")
+        self._rune_note = self.t(result)

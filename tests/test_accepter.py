@@ -213,3 +213,24 @@ def test_runes_and_spells_off():
     acc.tick()
     assert not [c for c in lcu.calls if c[0] == "POST" and "perks" in c[1]]
     assert op.asked == []
+
+
+class FakeOpggRunes(FakeOpgg):
+    def rune_pages(self, alias, pos, n=3):
+        from opgg import RunePage
+        self.asked.append(("runes", alias, pos))
+        return [RunePage(8100, 8200, [8112, 8143, 8140, 8135, 8226, 8210, 5008, 5008, 5001], 1000, 51.0)]
+
+
+def test_no_saved_page_uses_opgg_first_page():
+    lcu = CsLcu()
+    op = FakeOpggRunes()
+    acc = AutoAccepter(find=lambda: Credentials(1, "p"), make_client=lambda c: lcu, clock=FakeClock(),
+                       settings=Settings(), opgg=op, run_async=lambda f: f())
+    acc.alias_of = {103: "ahri"}.get
+    acc.tick()
+    acc.tick()
+    posts = [c for c in lcu.calls if c[:2] == ("POST", "/lol-perks/v1/pages")]
+    assert len(posts) == 1
+    assert posts[0][2]["primaryStyleId"] == 8100 and posts[0][2]["selectedPerkIds"][0] == 8112
+    assert ("runes", "ahri", "mid") in op.asked
