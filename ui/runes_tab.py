@@ -7,7 +7,7 @@ from gamedata import SHARD_ROWS
 from opgg import LANE_TO_OPGG
 from settings import LANES
 from ui import theme as T
-from ui.widgets import FlatButton, card, label
+from ui.widgets import ChampSearch, FlatButton, card, label
 
 
 def page_to_model(gd, page: dict | None) -> dict:
@@ -52,6 +52,7 @@ class RunesTab:
         self.sugg = None          # None | "loading" | "error" | [RunePage]
         self.sugg_for = None
         self.chosen = None
+        self._followed = None     # en son takip edilen (şampiyon, koridor)
 
     # --- dış çağrılar ---
     def champions(self) -> list[int]:
@@ -68,9 +69,11 @@ class RunesTab:
         self.build()
 
     def follow(self, cid: int, lane: str | None, visible: bool) -> None:
-        """Şampiyon seçiminde gösterilen şampiyon değişince sekme onu seçer (öneriler kendiliğinden gelir)."""
-        if (cid, lane or self.lane) == (self.cid, self.lane):
+        """Şampiyon seçiminde gösterilen şampiyon DEĞİŞİNCE sekme onu seçer (öneriler kendiliğinden gelir).
+        Aynı şampiyon için tekrar çağrılınca dokunmaz: kullanıcı sekmede başka şampiyona bakabilsin."""
+        if (cid, lane) == self._followed:
             return
+        self._followed = (cid, lane)
         self.cid, self.lane = cid, lane or self._lane_of(cid)
         if visible:
             self.build()
@@ -86,7 +89,13 @@ class RunesTab:
         champs = self.champions()
         if self.cid is None or (self.cid not in champs and self.cid not in ctx.gd.champ_by_id):
             self.cid = champs[0]
-        label(self.frame, t("champion"), 10, "bold", fg=T.MUTED).pack(fill="x")
+        top = tk.Frame(self.frame, bg=T.WINDOW)
+        top.pack(fill="x")
+        label(top, t("champion"), 10, "bold", fg=T.MUTED).pack(side="left")
+        search = ChampSearch(top, ctx.gd.champions, 0, lambda c: self.open(c), not_found=t("not_found"), width=22)
+        search.pack(side="right")
+        search.var.set("")
+        label(top, t("search_any"), 9, fg=T.MUTED).pack(side="right", padx=(0, 8))
         chips = tk.Frame(self.frame, bg=T.WINDOW)
         chips.pack(fill="x", pady=(6, 14))
         for i, c in enumerate(champs + ([self.cid] if self.cid not in champs else [])):
