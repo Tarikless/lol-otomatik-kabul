@@ -52,6 +52,7 @@ Tests: `python -m pytest`. Settings live in `%APPDATA%\LoLOtomatikKabul\settings
 
 ## Troubleshooting
 - **Stuck on "Waiting for the client…"**: is the League client open? If League is installed somewhere unusual, set the `LOL_LOCKFILE` environment variable to `...\League of Legends\lockfile`.
+- **Something didn't happen in champ select** (no lock, no ban, runes not set): send us `%APPDATA%\LoLOtomatikKabul\log.txt` — it lists every request the app sent to the client and the answer.
 - **Suggestions say "Couldn't load from op.gg"**: check your internet connection; op.gg may also have changed its pages.
 
 ---

@@ -53,6 +53,7 @@ Testler: `python -m pytest`. Ayarlar `%APPDATA%\LoLOtomatikKabul\settings.json` 
 
 ## Sorun giderme
 - **Sürekli "İstemci bekleniyor…"**: LoL istemcisi açık mı? LoL'u standart dışı bir yere kurduysan `LOL_LOCKFILE` ortam değişkenini `...\League of Legends\lockfile` yoluna ayarla.
+- **Şampiyon seçiminde bir şey olmadı** (kilitlemedi, banlamadı, rün yüklenmedi): `%APPDATA%\LoLOtomatikKabul\log.txt` dosyasını gönder; uygulamanın istemciye gönderdiği her isteği ve cevabını içerir.
 - **Öneriler "op.gg'den alınamadı" diyor**: internet bağlantını kontrol et; op.gg sayfalarını değiştirmiş de olabilir.
 
 ---
