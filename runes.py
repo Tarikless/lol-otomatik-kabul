@@ -1,7 +1,8 @@
 """Rün sayfası ve sihirdar büyülerini istemciye yükleme.
 
-Kullanıcının kendi rün sayfalarına asla dokunulmaz: yalnızca adı PREFIX ile başlayan, bu uygulamanın
-oluşturduğu sayfa silinip yeniden oluşturulur. Yer yoksa hiçbir şey silinmez.
+Varsayılan (kullanıcının seçimi, ayarla kapatılabilir): rünler o an seçili sayfanın yerine yazılır.
+Ayar kapalıyken kullanıcının sayfalarına dokunulmaz: yalnızca adı PREFIX ile başlayan, bu uygulamanın
+oluşturduğu sayfa silinip yeniden oluşturulur; yer yoksa hiçbir şey silinmez.
 """
 from __future__ import annotations
 

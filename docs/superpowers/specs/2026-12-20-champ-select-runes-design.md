@@ -57,8 +57,9 @@ README iki dilde (`README.md` İngilizce + Türkçe bölüm ya da `README.tr.md`
 - Eşya setini istemciye yazmak (ileride eklenebilir), ARAM/Arena vb. seçimsiz modlarda işlem, oyun içi her şey.
 
 ## Anti-hedefler
-- Kullanıcının kendi rün sayfalarını silmek/değiştirmek: yalnızca adı "LoL Auto:" ile başlayan kendi sayfası
-  silinir/yeniden oluşturulur; yer yoksa hiçbir şeyi silmez, durum satırında söyler.
+- Kullanıcının rün sayfalarına izinsiz dokunmak. Güncelleme (kullanıcı kararı, 2026-12-20): varsayılan olarak rünler
+  **seçili sayfanın üzerine** yazılır; Ana ekrandaki ayarla kapatılınca yalnızca "LoL Auto:" sayfası kullanılır ve
+  yer yoksa hiçbir şey silinmez.
 - Listede olmayan şampiyonu kendi kendine kilitlemek/banlamak (elle "Göster" dışında).
 - Elle yapılan bir eylemin üzerine yazmak. Süre dolmasına (dodge) yol açmak: uygun tercih yoksa haber verir, rastgele kilitlemez.
 - op.gg'ye aşırı istek: istekler önbelleğe alınır (6 saat), sadece ihtiyaç anında ve kullanıcı eylemiyle/seçim sırasında yapılır.
