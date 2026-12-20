@@ -123,3 +123,16 @@ def test_lane_helpers():
     main = {122: "top", 222: "bottom"}.get
     assert enemy_laner(s2, "bottom", main) == 222
     assert enemy_laner(s2, "middle", main) is None
+
+
+def test_lock_uses_elapsed_time_since_timer_snapshot():
+    """İstemci kalan süreyi internalNowInEpochMs anındaki anlık görüntü olarak verir; geçen süre düşülmeli."""
+    p = Planner()
+    s0 = session(my_pick={"isInProgress": True}, time_left=25000)
+    s0["timer"]["internalNowInEpochMs"] = 1_000_000
+    assert p.step(s0, st(), ALL, ALL, now=0, epoch_ms=1_000_000) == [Action("hover", 10, AHRI)]
+    s = session(my_pick={"championId": AHRI, "isInProgress": True}, time_left=25000)
+    s["timer"]["internalNowInEpochMs"] = 1_000_000
+    assert p.step(s, st(), ALL, ALL, now=1, epoch_ms=1_010_000) == []      # 15 sn kaldı
+    assert p.status == ("cs_waiting_lock", {"champ": AHRI, "n": 15})
+    assert p.step(s, st(), ALL, ALL, now=2, epoch_ms=1_023_500) == [Action("lock", 10, AHRI)]  # 1,5 sn kaldı
