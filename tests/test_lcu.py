@@ -30,6 +30,9 @@ def test_parse_cmdline_missing():
     assert parse_cmdline(["LeagueClientUx.exe", "--app-port=x", "--remoting-auth-token=t"]) is None
 
 
+BODIES = []
+
+
 @pytest.fixture
 def fake_lcu(tmp_path):
     if not shutil.which("openssl"):
@@ -41,13 +44,18 @@ def fake_lcu(tmp_path):
         check=True, capture_output=True,
     )
     seen = []
+    bodies = BODIES
+    bodies.clear()
 
     class H(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
 
         def _reply(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            self.last_body = self.rfile.read(n) if n else b""
             seen.append((self.command, self.path, self.headers.get("Authorization")))
+            bodies.append((self.last_body, self.headers.get("Content-Type")))
             if self.path == "/empty":
                 self.send_response(204)
                 self.end_headers()
@@ -59,7 +67,7 @@ def fake_lcu(tmp_path):
             self.end_headers()
             self.wfile.write(body)
 
-        do_GET = do_POST = _reply
+        do_GET = do_POST = do_PATCH = do_DELETE = _reply
 
     srv = http.server.HTTPServer(("127.0.0.1", 0), H)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -89,3 +97,12 @@ def test_client_post_empty_body(fake_lcu):
 def test_client_connection_refused_raises():
     with pytest.raises(LcuError):
         LcuClient(Credentials(1, "pw"), timeout=0.5).request("GET", "/x")
+
+
+def test_client_sends_json_body(fake_lcu):
+    port, seen = fake_lcu
+    LcuClient(Credentials(port, "pw")).request("PATCH", "/lol-champ-select/v1/session/actions/3", {"championId": 86})
+    assert seen[0][:2] == ("PATCH", "/lol-champ-select/v1/session/actions/3")
+    body, ctype = BODIES[0]
+    assert json.loads(body) == {"championId": 86}
+    assert ctype == "application/json"
