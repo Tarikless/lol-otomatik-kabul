@@ -17,6 +17,7 @@ from settings import LANES, Settings
 
 LOCK_AT_MS = 2000
 BAN_DELAY = 2.0
+RESEND = 2.0  # kilit/ban gönderildi ama istemci hâlâ tamamlanmamış diyorsa bu kadar sn sonra tekrar
 PARTNER = {"bottom": "utility", "utility": "bottom", "top": "jungle", "middle": "jungle", "jungle": "middle"}
 
 
@@ -108,7 +109,8 @@ class Planner:
         self._manual = False
         self._force: int | None = None
         self._ban_seen: dict[int, float] = {}
-        self._done: set[int] = set()          # tamamlanmış (kilit/ban) eylem kimlikleri
+        self._sent: dict[int, float] = {}     # kilit/ban gönderilen eylem -> son gönderim zamanı
+        self._ban_target: dict[int, int] = {}
         self._game = None
         self.status: tuple[str, dict] = ("cs_idle", {})
         self.ban_note = ""
@@ -133,7 +135,7 @@ class Planner:
                 self._force, self._manual = force, manual
                 self._mine_picks.add(force)
         acts = self._ban(session, settings, bannable, now)
-        acts += self._pick(session, settings, pickable)
+        acts += self._pick(session, settings, pickable, now)
         return acts
 
     # --- ban ---
@@ -142,10 +144,21 @@ class Planner:
         if not a:
             self.ban_note = "ban eylemi yok"
             return []
-        if not a.get("isInProgress") or a["id"] in self._done or not settings.toggles.get("ban"):
-            self.ban_note = f"ban bekleniyor (sırada={a.get('isInProgress')}, yapıldı={a['id'] in self._done}, açık={settings.toggles.get('ban')})"
+        if not a.get("isInProgress") or not settings.toggles.get("ban"):
+            self.ban_note = f"ban bekleniyor (sırada={a.get('isInProgress')}, açık={settings.toggles.get('ban')})"
+            return []
+        if (session.get("timer") or {}).get("phase") == "PLANNING":
+            # Gerçek istemcide planlama aşamasında ban eylemi 'sırada' görünür ama ban işlenmez.
+            self.ban_note = "planlama aşaması, ban aşaması bekleniyor"
             return []
         cur = a.get("championId") or 0
+        if a["id"] in self._sent:  # gönderildi ama istemci hâlâ tamamlanmadı diyor
+            target = self._ban_target[a["id"]]
+            if now - self._sent[a["id"]] < RESEND:
+                return []
+            self._sent[a["id"]] = now
+            self.ban_note = f"ban tekrar gönderiliyor {target}"
+            return ([] if cur == target else [Action("ban_hover", a["id"], target)]) + [Action("ban_lock", a["id"], target)]
         if cur and cur not in self._mine_bans:
             self.ban_note = f"kullanıcı kendisi banlıyor ({cur})"
             return []  # kullanıcı kendisi banlıyor
@@ -160,15 +173,16 @@ class Planner:
         if left > 0:
             self.status = ("cs_ban_in", {"champ": cand, "n": math.ceil(left)})
             return []
-        self._done.add(a["id"])
+        self._sent[a["id"]] = now
+        self._ban_target[a["id"]] = cand
         self._mine_bans.add(cand)
         self.status = ("cs_banned", {"champ": cand})
         return [Action("ban_hover", a["id"], cand), Action("ban_lock", a["id"], cand)]
 
     # --- seçim ---
-    def _pick(self, session, settings, pickable) -> list[Action]:
+    def _pick(self, session, settings, pickable, now) -> list[Action]:
         a = _mine(session, "pick")
-        if not a or a["id"] in self._done:
+        if not a:
             return []
         cur = a.get("championId") or 0
         self.shown_champion = cur or self.shown_champion
@@ -201,8 +215,10 @@ class Planner:
         if a.get("isInProgress") and target and settings.toggles.get("pick"):
             left = time_left_ms(session, self._epoch_ms)
             if left <= LOCK_AT_MS and ok(target):
-                self._done.add(a["id"])
                 self.status = ("cs_locked", {"champ": target})
+                if a["id"] in self._sent and now - self._sent[a["id"]] < RESEND:
+                    return acts
+                self._sent[a["id"]] = now
                 return acts + [Action("lock", a["id"], target)]
             if not self._manual:
                 self.status = ("cs_waiting_lock", {"champ": target, "n": math.ceil(left / 1000)})

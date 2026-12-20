@@ -136,3 +136,37 @@ def test_lock_uses_elapsed_time_since_timer_snapshot():
     assert p.step(s, st(), ALL, ALL, now=1, epoch_ms=1_010_000) == []      # 15 sn kaldı
     assert p.status == ("cs_waiting_lock", {"champ": AHRI, "n": 15})
     assert p.step(s, st(), ALL, ALL, now=2, epoch_ms=1_023_500) == [Action("lock", 10, AHRI)]  # 1,5 sn kaldı
+
+
+def ban_session(phase, **kw):
+    s = session(my_ban={"isInProgress": True, **kw})
+    s["timer"]["phase"] = phase
+    return s
+
+
+def test_no_ban_during_planning_phase():
+    """Gerçek istemci günlüğü: PLANNING'de ban eylemi 'sırada' görünür ama ban işlenmez."""
+    p = Planner()
+    assert p.step(ban_session("PLANNING"), st(), ALL, ALL, now=0) == []
+    assert p.step(ban_session("PLANNING"), st(), ALL, ALL, now=5) == []
+    # Ban aşaması başlayınca 2 sn sayılır
+    assert p.step(ban_session("BAN_PICK"), st(), ALL, ALL, now=12) == []
+    assert p.step(ban_session("BAN_PICK"), st(), ALL, ALL, now=14.1) == [Action("ban_hover", 1, 157), Action("ban_lock", 1, 157)]
+
+
+def test_ban_is_sent_again_if_still_not_completed():
+    p = Planner()
+    p.step(ban_session("BAN_PICK"), st(), ALL, ALL, now=0)
+    assert p.step(ban_session("BAN_PICK"), st(), ALL, ALL, now=2.1) == [Action("ban_hover", 1, 157), Action("ban_lock", 1, 157)]
+    still = ban_session("BAN_PICK", championId=157)  # istemci hâlâ tamamlanmamış diyor
+    assert p.step(still, st(), ALL, ALL, now=3.0) == []
+    assert p.step(still, st(), ALL, ALL, now=4.2) == [Action("ban_lock", 1, 157)]
+
+
+def test_lock_is_sent_again_if_still_not_completed():
+    p = Planner()
+    p.step(session(my_pick={}), st(), ALL, ALL, now=0)
+    s = session(my_pick={"championId": AHRI, "isInProgress": True}, time_left=1500)
+    assert p.step(s, st(), ALL, ALL, now=1) == [Action("lock", 10, AHRI)]
+    assert p.step(s, st(), ALL, ALL, now=1.5) == []
+    assert p.step(s, st(), ALL, ALL, now=3.1) == [Action("lock", 10, AHRI)]
