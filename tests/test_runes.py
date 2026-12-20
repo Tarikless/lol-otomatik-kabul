@@ -63,3 +63,53 @@ def test_spells_need_two():
     lcu = FakeLcu([])
     apply_spells(lcu, [], "D")
     assert lcu.calls == []
+
+
+class CurrentLcu(FakeLcu):
+    def __init__(self, pages, current, **kw):
+        super().__init__(pages, **kw)
+        self.current = current
+
+    def request(self, method, path, body=None):
+        if (method, path) == ("GET", "/lol-perks/v1/currentpage"):
+            self.calls.append((method, path, body))
+            return 200, self.current
+        return super().request(method, path, body)
+
+
+def test_full_overwrites_selected_page_when_allowed():
+    pages = [user_page(1, "A"), user_page(2, "B"), user_page(3, "C")]
+    lcu = CurrentLcu(pages, current=pages[1], owned=3)
+    assert apply_runes(lcu, PAGE, "Darius", overwrite_current=True) == "cs_runes_ok"
+    assert [c for c in lcu.calls if c[0] == "DELETE"] == [("DELETE", "/lol-perks/v1/pages/2", None)]
+    assert [c[2]["name"] for c in lcu.calls if c[0] == "POST"] == [PREFIX + "Darius"]
+
+
+def test_full_with_undeletable_selected_page_does_nothing():
+    pages = [user_page(1, "A"), user_page(2, "B"), user_page(3, "C")]
+    preset = {"id": 50, "name": "Riot", "isDeletable": False}
+    lcu = CurrentLcu(pages + [preset], current=preset, owned=3)
+    assert apply_runes(lcu, PAGE, "Darius", overwrite_current=True) == "cs_runes_full"
+    assert not [c for c in lcu.calls if c[0] in ("DELETE", "POST")]
+
+
+def test_overwrite_replaces_selected_page_even_with_free_slots():
+    pages = [user_page(1, "A"), user_page(2, "B")]
+    lcu = CurrentLcu(pages, current=pages[0], owned=5)
+    assert apply_runes(lcu, PAGE, "Ahri", overwrite_current=True) == "cs_runes_ok"
+    assert [c for c in lcu.calls if c[0] == "DELETE"] == [("DELETE", "/lol-perks/v1/pages/1", None)]
+    assert len([c for c in lcu.calls if c[0] == "POST"]) == 1
+
+
+def test_overwrite_when_selected_is_our_page_touches_no_other_page():
+    pages = [user_page(1, "A"), user_page(7, PREFIX + "Zed")]
+    lcu = CurrentLcu(pages, current=pages[1], owned=2)
+    assert apply_runes(lcu, PAGE, "Ahri", overwrite_current=True) == "cs_runes_ok"
+    assert [c for c in lcu.calls if c[0] == "DELETE"] == [("DELETE", "/lol-perks/v1/pages/7", None)]
+
+
+def test_overwrite_with_preset_selected_uses_free_slot():
+    preset = {"id": 50, "name": "Riot", "isDeletable": False}
+    lcu = CurrentLcu([user_page(1, "A"), preset], current=preset, owned=3)
+    assert apply_runes(lcu, PAGE, "Ahri", overwrite_current=True) == "cs_runes_ok"
+    assert not [c for c in lcu.calls if c[0] == "DELETE"]

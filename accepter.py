@@ -198,7 +198,7 @@ class AutoAccepter:
         self._rune_note = ""
         page = self.settings.runes.get(str(champ))
         if self.settings.toggles.get("runes") and page:
-            result = apply_runes(self._client, page, self.name_of(champ))
+            result = apply_runes(self._client, page, self.name_of(champ), self.settings.overwrite_runes)
             self.log(f"runes champ={champ} -> {result}")
             self._rune_note = self.t(result)
         alias = self.alias_of(champ)

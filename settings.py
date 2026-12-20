@@ -30,6 +30,7 @@ class Settings:
     picks: dict[str, list[int]] = field(default_factory=_default_picks)
     bans: list[int] = field(default_factory=lambda: [157, 777, 11])  # Yasuo, Yone, Master Yi
     fallback_lane: str = "middle"
+    overwrite_runes: bool = True  # rünleri doğrudan seçili sayfanın üzerine yaz
     # şampiyon id (str) -> {"primaryStyleId", "subStyleId", "selectedPerkIds": [9 id]}
     runes: dict[str, dict] = field(default_factory=dict)
 
@@ -59,6 +60,8 @@ def from_dict(d: dict) -> Settings:
         s.lang = d["lang"]
     if d.get("flash_key") in ("D", "F"):
         s.flash_key = d["flash_key"]
+    if isinstance(d.get("overwrite_runes"), bool):
+        s.overwrite_runes = d["overwrite_runes"]
     if d.get("fallback_lane") in LANES:
         s.fallback_lane = d["fallback_lane"]
     for k, v in (d.get("toggles") or {}).items() if isinstance(d.get("toggles"), dict) else []:

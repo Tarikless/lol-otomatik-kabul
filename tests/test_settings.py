@@ -52,3 +52,10 @@ def test_load_rejects_bad_values(tmp_path):
 
 def test_missing_file_gives_defaults(tmp_path):
     assert settings.load(tmp_path / "yok.json") == Settings()
+
+
+def test_overwrite_runes_default_on_and_loaded(tmp_path):
+    assert Settings().overwrite_runes is True
+    p = tmp_path / "s.json"
+    p.write_text(json.dumps({"overwrite_runes": False}), encoding="utf-8")
+    assert settings.load(p).overwrite_runes is False

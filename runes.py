@@ -9,15 +9,25 @@ PREFIX = "LoL Auto: "
 FLASH = 4
 
 
-def apply_runes(client, page: dict, champion_name: str) -> str:
-    """Döner: i18n durum anahtarı (cs_runes_ok | cs_runes_full | cs_runes_err)."""
+def apply_runes(client, page: dict, champion_name: str, overwrite_current: bool = False) -> str:
+    """Döner: i18n durum anahtarı (cs_runes_ok | cs_runes_full | cs_runes_err).
+
+    overwrite_current (kullanıcının ayarı): rünler doğrudan o an seçili sayfanın yerine yazılır
+    (seçili sayfa silinemiyorsa, Riot'un hazır sayfaları gibi, boş yer varsa yeni sayfa açılır).
+    Kapalıyken yalnızca bu uygulamanın PREFIX ile başlayan sayfası değiştirilir.
+    """
     status, pages = client.request("GET", "/lol-perks/v1/pages")
     if status != 200 or not isinstance(pages, list):
         return "cs_runes_err"
-    for p in pages:
-        if str(p.get("name", "")).startswith(PREFIX) and p.get("isDeletable", True):
-            client.request("DELETE", f"/lol-perks/v1/pages/{p['id']}")
-            pages = [x for x in pages if x is not p]
+    current = None
+    if overwrite_current:
+        st, cur = client.request("GET", "/lol-perks/v1/currentpage")
+        if st == 200 and isinstance(cur, dict) and cur.get("isDeletable") and "id" in cur:
+            current = cur
+    ours = lambda p: str(p.get("name", "")).startswith(PREFIX) and p.get("isDeletable", True)
+    for p in [p for p in pages if ours(p) or (current is not None and p.get("id") == current["id"])]:
+        client.request("DELETE", f"/lol-perks/v1/pages/{p['id']}")
+        pages = [x for x in pages if x is not p]
     status, inv = client.request("GET", "/lol-perks/v1/inventory")
     owned = inv.get("ownedPageCount") if status == 200 and isinstance(inv, dict) else None
     used = sum(1 for p in pages if p.get("isDeletable"))

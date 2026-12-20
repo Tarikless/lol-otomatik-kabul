@@ -55,6 +55,13 @@ class MainTab:
             FlatButton(fk, key, lambda key=key: self._flash(key), bg=T.ACCENT if on else T.CHIP,
                        fg=T.WHITE if on else T.TEXT, hover=T.ACCENT_HOVER if on else T.BORDER,
                        font=T.font(11, "bold"), padx=14, pady=4).pack(side="right", padx=3)
+        ow = tk.Frame(left, bg=T.WINDOW)
+        ow.pack(fill="x", pady=(6, 0))
+        on = ctx.settings.overwrite_runes
+        label(ow, t("overwrite_runes"), 9, fg="#c9c2b2", wrap=250).pack(side="left", fill="x", expand=True)
+        FlatButton(ow, t("on") if on else t("off"), self._overwrite, bg=T.ACCENT if on else T.CHIP,
+                   fg=T.WHITE if on else T.MUTED, hover=T.ACCENT_HOVER if on else T.BORDER,
+                   font=T.font(9, "bold"), padx=10, pady=4).pack(side="right")
         label(left, t("pick_note"), 9, fg=T.MUTED, wrap=330).pack(fill="x", pady=(8, 0))
         self.build_box = tk.Frame(left, bg=T.WINDOW)
         self.build_box.pack(fill="x", pady=(14, 0))
@@ -72,6 +79,11 @@ class MainTab:
 
     def _toggle(self, k):
         self.ctx.settings.toggles[k] = not self.ctx.settings.toggles[k]
+        self.ctx.save()
+        self.build()
+
+    def _overwrite(self):
+        self.ctx.settings.overwrite_runes = not self.ctx.settings.overwrite_runes
         self.ctx.save()
         self.build()
 
