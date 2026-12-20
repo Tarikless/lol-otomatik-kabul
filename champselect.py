@@ -17,7 +17,9 @@ from settings import LANES, Settings
 
 LOCK_AT_MS = 2000
 BAN_DELAY = 2.0
-RESEND = 2.0  # kilit/ban gönderildi ama istemci hâlâ tamamlanmamış diyorsa bu kadar sn sonra tekrar
+RESEND = 2.0
+# Gerçek istemcide ban aşamasında bannable-champion-ids bazen tek elemanlı geliyor; bu kadar küçük listeye güvenilmez.
+MIN_BANNABLE = 20  # kilit/ban gönderildi ama istemci hâlâ tamamlanmamış diyorsa bu kadar sn sonra tekrar
 PARTNER = {"bottom": "utility", "utility": "bottom", "top": "jungle", "middle": "jungle", "jungle": "middle"}
 
 
@@ -163,11 +165,13 @@ class Planner:
             self.ban_note = f"kullanıcı kendisi banlıyor ({cur})"
             return []  # kullanıcı kendisi banlıyor
         taken = _banned(session) | _ally_claims(session)
-        cand = next((c for c in settings.bans if c and c not in taken and (not bannable or c in bannable)), None)
+        use_list = len(bannable) >= MIN_BANNABLE
+        cand = next((c for c in settings.bans if c and c not in taken and (not use_list or c in bannable)), None)
         if cand is None:
-            self.ban_note = f"uygun ban yok (liste={settings.bans}, alınmış={sorted(taken)}, banlanabilir={len(bannable)})"
+            self.ban_note = (f"uygun ban yok (liste={settings.bans}, alınmış={sorted(taken)}, "
+                             f"banlanabilir={len(bannable)} {sorted(bannable)[:5]})")
             return []
-        self.ban_note = f"ban {cand}"
+        self.ban_note = f"ban {cand} (banlanabilir listesi {len(bannable)}{'' if use_list else ', kullanılmadı ' + str(sorted(bannable)[:5])})"
         seen = self._ban_seen.setdefault(a["id"], now)
         left = BAN_DELAY - (now - seen)
         if left > 0:

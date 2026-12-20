@@ -170,3 +170,17 @@ def test_lock_is_sent_again_if_still_not_completed():
     assert p.step(s, st(), ALL, ALL, now=1) == [Action("lock", 10, AHRI)]
     assert p.step(s, st(), ALL, ALL, now=1.5) == []
     assert p.step(s, st(), ALL, ALL, now=3.1) == [Action("lock", 10, AHRI)]
+
+
+def test_ban_ignores_suspiciously_small_bannable_list():
+    """Gerçek istemci günlüğü: ban aşamasında bannable-champion-ids tek elemanlı geliyor."""
+    p = Planner()
+    p.step(ban_session("BAN_PICK"), st(), ALL, {999}, now=0)
+    assert p.step(ban_session("BAN_PICK"), st(), ALL, {999}, now=2.1) == [Action("ban_hover", 1, 157), Action("ban_lock", 1, 157)]
+
+
+def test_ban_respects_a_real_bannable_list():
+    p = Planner()
+    big = set(range(1000, 1100)) | {777}  # Yasuo banlanamaz, Yone banlanabilir
+    p.step(ban_session("BAN_PICK"), st(), ALL, big, now=0)
+    assert p.step(ban_session("BAN_PICK"), st(), ALL, big, now=2.1) == [Action("ban_hover", 1, 777), Action("ban_lock", 1, 777)]
