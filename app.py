@@ -8,6 +8,7 @@ from pathlib import Path
 
 import i18n
 import settings as settings_mod
+from applog import FileLog
 from accepter import AutoAccepter
 from gamedata import GameData, GameDataError
 from opgg import Opgg
@@ -25,6 +26,7 @@ def worker(acc: AutoAccepter, out: "queue.Queue", stop: threading.Event):
             acc.tick()
         except Exception as e:  # beklenmeyen hata pencereyi öldürmesin
             acc.snapshot.status = f"Hata: {e}"
+            acc.log(f"HATA {type(e).__name__}: {e}")
         out.put(acc.snapshot)
         stop.wait(0.5 if acc.snapshot.phase == "ChampSelect" else 1.0)
 
@@ -88,6 +90,7 @@ class App:
         self.opgg = opgg or Opgg()
         self.acc = acc or AutoAccepter(settings=self.settings, opgg=self.opgg)
         self.acc.settings = self.settings
+        self.acc.log = FileLog(self.settings_path.parent / "log.txt")
         self.gamedata_factory = gamedata_factory or (lambda lang: GameData(self.settings_path.parent / "cache", lang))
         self.ctx = Ctx(self)
         self.messages: "queue.Queue" = queue.Queue()

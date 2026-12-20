@@ -22,6 +22,24 @@ PHASES = {"None", "Lobby", "Matchmaking", "CheckedIntoTournament", "ChampSelect"
 CS = "/lol-champ-select/v1/session"
 
 
+def execute(client, action, log: Callable[[str], None] = lambda line: None) -> int:
+    """Bir Planner eylemini istemciye gönderir; durum kodunu döndürür.
+
+    Kilit/ban tek istekte yapılır (şampiyon + completed: true): ayrı 'göster' ve 'tamamla' istekleri art arda
+    gidince istemci tamamlamayı göstermeden önce işleyebiliyor ve kilit atılmıyordu. Olmazsa /complete denenir.
+    """
+    path = f"{CS}/actions/{action.action_id}"
+    if action.kind in ("hover", "ban_hover"):
+        status, _ = client.request("PATCH", path, {"championId": action.champion_id})
+    else:
+        status, _ = client.request("PATCH", path, {"championId": action.champion_id, "completed": True})
+        if not 200 <= status < 300:
+            log(f"{action.kind} {action.champion_id} PATCH -> {status}, /complete deneniyor")
+            status, _ = client.request("POST", f"{path}/complete")
+    log(f"{action.kind} action={action.action_id} champ={action.champion_id} -> {status}")
+    return status
+
+
 def _thread(fn: Callable[[], None]) -> None:
     threading.Thread(target=fn, daemon=True).start()
 
@@ -54,6 +72,7 @@ class AutoAccepter:
         self.settings = settings or Settings()
         self.opgg = opgg
         self.run_async = run_async
+        self.log: Callable[[str], None] = lambda line: None  # pencere bir dosyaya bağlar
         self.alias_of: Callable[[int], str | None] = lambda cid: None  # şampiyon id -> op.gg/Riot alias
         self.name_of: Callable[[int], str] = lambda cid: str(cid)
         self.snapshot = Snapshot()
@@ -155,10 +174,7 @@ class AutoAccepter:
         pickable = self._ids("/lol-champ-select/v1/pickable-champion-ids")
         bannable = self._ids("/lol-champ-select/v1/bannable-champion-ids")
         for a in self.planner.step(session, self.settings, pickable, bannable, self.clock()):
-            if a.kind in ("hover", "ban_hover"):
-                self._client.request("PATCH", f"{CS}/actions/{a.action_id}", {"championId": a.champion_id})
-            else:
-                self._client.request("POST", f"{CS}/actions/{a.action_id}/complete")
+            execute(self._client, a, self.log)
         lane = my_lane(session, self.settings)
         shown = self.planner.shown_champion
         self.snapshot = Snapshot(
@@ -170,6 +186,10 @@ class AutoAccepter:
             self._applied = shown
             self._apply_loadout(shown, lane)
         key, kw = self.planner.status
+        if (key, kw.get("champ")) != getattr(self, "_logged", None):
+            self._logged = (key, kw.get("champ"))
+            mine = [a for g in session.get("actions") or [] for a in g if a.get("actorCellId") == session.get("localPlayerCellId")]
+            self.log(f"durum {key} {kw} lane={lane} timer={session.get('timer')} benim={[(a.get('type'), a.get('championId'), a.get('isInProgress'), a.get('completed')) for a in mine]}")
         kw = {k: (self.name_of(v) if k == "champ" else v) for k, v in kw.items()}
         text = self.t(key, **kw) if key != "cs_idle" else self.t("ph_ChampSelect")
         return f"{text} · {self._rune_note}" if self._rune_note else text
@@ -178,8 +198,12 @@ class AutoAccepter:
         self._rune_note = ""
         page = self.settings.runes.get(str(champ))
         if self.settings.toggles.get("runes") and page:
-            self._rune_note = self.t(apply_runes(self._client, page, self.name_of(champ)))
+            result = apply_runes(self._client, page, self.name_of(champ))
+            self.log(f"runes champ={champ} -> {result}")
+            self._rune_note = self.t(result)
         alias = self.alias_of(champ)
+        if self.settings.toggles.get("runes") and not page:
+            self.log(f"runes champ={champ} -> kayıtlı rün sayfası yok")
         if not (self.settings.toggles.get("spells") and self.opgg and alias):
             return
         client, flash = self._client, self.settings.flash_key
