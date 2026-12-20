@@ -251,3 +251,22 @@ def test_rune_choice_during_champ_select_is_applied_again():
     acc.tick()
     posts = [c[2]["selectedPerkIds"] for c in lcu.calls if c[:2] == ("POST", "/lol-perks/v1/pages")]
     assert posts == [[8112, 8143, 8140, 8135, 8226, 8210, 5008, 5008, 5001], other["selectedPerkIds"]]
+
+
+def test_in_game_snapshot_has_live_data():
+    from livegame import LiveGame, LiveGameError
+
+    lcu = FakeLcu()
+    lcu.phase = "InProgress"
+    state = {"live": LiveGame(872, "talon", "middle", "ORDER", [3142], 6500, 900, 5, 2)}
+
+    def reader():
+        if state["live"] is None:
+            raise LiveGameError("yükleniyor")
+        return state["live"]
+
+    acc = AutoAccepter(find=lambda: Credentials(1, "p"), make_client=lambda c: lcu, clock=FakeClock(), live_reader=reader)
+    assert acc.tick() == "Oyunda"
+    assert acc.snapshot.phase == "InProgress" and acc.snapshot.live.gold_diff == 5600
+    state["live"] = None
+    assert acc.tick() == "Oyunda" and acc.snapshot.live is None

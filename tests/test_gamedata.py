@@ -15,7 +15,8 @@ RUNES = [
     ]},
 ]
 SPELLS = {"data": {"SummonerFlash": {"id": "SummonerFlash", "key": "4", "name": "Sıçra", "image": {"full": "SummonerFlash.png"}}}}
-ITEMS = {"data": {"1055": {"name": "Doran'ın Kılıcı", "image": {"full": "1055.png"}}}}
+ITEMS = {"data": {"1055": {"name": "Doran'ın Kılıcı", "image": {"full": "1055.png"}, "gold": {"total": 450}},
+                  "2003": {"name": "Can İksiri", "image": {"full": "2003.png"}}}}
 
 
 class FakeNet:
@@ -68,6 +69,7 @@ def test_runes_spells_items(tmp_path):
     assert gd.perk(9111).name == "Zafer"
     assert gd.spell(4).name == "Sıçra"
     assert gd.item(1055).name == "Doran'ın Kılıcı"
+    assert gd.item_cost(1055) == 450 and gd.item_cost(2003) == 0 and gd.item_cost(424242) is None
     assert gd.shard_name(5008) == "Uyarlanır Kuvvet"
 
 

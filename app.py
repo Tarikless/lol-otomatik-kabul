@@ -7,6 +7,7 @@ import tkinter as tk
 from pathlib import Path
 
 import i18n
+import livegame
 import settings as settings_mod
 from applog import FileLog
 from accepter import AutoAccepter
@@ -183,6 +184,7 @@ class App:
             self.ctx.icons = IconCache(self.root, gd)
             self.acc.name_of = lambda cid: gd.champ_by_id[cid].name if cid in gd.champ_by_id else str(cid)
             self.acc.alias_of = lambda cid: gd.champ_by_id[cid].key.lower() if cid in gd.champ_by_id else None
+            self.acc.live_reader = lambda: livegame.read(item_cost=gd.item_cost)
             self.build_tabs()
 
         self.ctx.run_bg(work, done, error=None)

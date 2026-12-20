@@ -19,6 +19,7 @@ Sıraya gir, kalk, kahveni al. Maç bulununca bu küçük Windows uygulaması ma
 | **Sihirdar büyüleri** | op.gg'de en çok kazandıran build'in büyülerini, Sıçra seçtiğin tuşta (D ya da F) olacak şekilde ayarlar. |
 | **Build paneli** | op.gg'den başlangıç eşyaları, sırayla ana eşyalar, çizme, geç oyun seçenekleri ve yetenek sırası. |
 | **Eşleşme paneli** | Koridor rakibin seçince ona karşı en yüksek kazanma oranına sahip 5 şampiyon (op.gg). "Göster" o şampiyonun üzerine gelir. |
+| **Oyun içi panel** | Oyun sırasında: süre, takımların öldürme sayısı ve tahmini gold farkı (iki takımın üzerindeki eşyaların değerinden, Riot'un yerel Live Client Data API'si ile), ayrıca şampiyonunun build'i ve aldığın eşyalar işaretli. |
 | **Uyum paneli** | İkili ortağınla en çok kazanan 5 şampiyon (alt ↔ destek, üst/orta → orman, orman → orta). |
 
 Her otomatik işlemin kendi aç/kapa düğmesi var. Paneller sadece öneri gösterir, otomatik seçim sıralamanı değiştirmez.

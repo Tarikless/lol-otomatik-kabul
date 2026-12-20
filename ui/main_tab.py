@@ -22,6 +22,8 @@ class MainTab:
         self.syn = None
         self.syn_key = None
         self._their_seen = None
+        self._live_missing = None
+        self.game_labels = None
         self._main_pos: dict[int, str | None] = {}
         self.build()
 
@@ -97,6 +99,9 @@ class MainTab:
         self.snap = snap
         if self.status.winfo_exists():
             self.status.configure(text=snap.status or "…")
+        if snap.phase in ("GameStart", "InProgress"):
+            self._in_game(snap)
+            return
         if snap.phase != "ChampSelect":
             if self.build_key or self.enemy or self.syn_key:
                 self.build_key = self.enemy = self.syn_key = self.counter_key = None
@@ -127,6 +132,77 @@ class MainTab:
                 ctx.run_bg(lambda: ctx.opgg.synergies(pch.key.lower(), LANE_TO_OPGG[lane]),
                            lambda r: self._got("syn", partner_key, r), error="error")
             self.render_panels()
+
+    # ---------- oyun sırası ----------
+    def _in_game(self, snap):
+        ctx = self.ctx
+        live = snap.live
+        if live and live.my_alias:
+            ch = ctx.gd.champ_by_alias.get(live.my_alias)
+            lane = live.my_position or (self.build_key[1] if self.build_key else ctx.settings.fallback_lane)
+            if ch and (ch.id, lane) != self.build_key:
+                self.build_key, self.build_data = (ch.id, lane), None
+                key = self.build_key
+                ctx.run_bg(lambda: ctx.opgg.build(ch.key.lower(), LANE_TO_OPGG[lane]),
+                           lambda r: self._got("build", key, r), error="error")
+                self._owned_seen = None
+                self.render_panels()
+                return
+        owned = tuple(sorted(live.my_items)) if live else None
+        if not getattr(self, "game_labels", None) or not self.game_labels["time"].winfo_exists() \
+                or owned != getattr(self, "_owned_seen", None) or (live is None) != self._live_missing:
+            self._owned_seen = owned
+            self.render_panels()
+        self._fill_game(live)
+
+    def _fmt_gold(self, n: int) -> str:
+        s = f"{abs(n) / 1000:.1f}k"
+        return s.replace(".", ",") if self.ctx.settings.lang == "tr" else s
+
+    def _fill_game(self, live):
+        t, g = self.ctx.t, getattr(self, "game_labels", None)
+        if not g or not g["time"].winfo_exists():
+            return
+        if live is None:
+            g["time"].configure(text="--:--")
+            return
+        g["time"].configure(text=f"{live.seconds // 60:02d}:{live.seconds % 60:02d}")
+        g["score"].configure(text=f"{live.my_kills_team}  –  {live.enemy_kills_team}")
+        d = live.gold_diff
+        if abs(d) < 100:
+            g["gold"].configure(text=t("gold_even"), fg=T.TEXT)
+        elif d > 0:
+            g["gold"].configure(text=t("gold_ahead", n=self._fmt_gold(d)), fg=T.GOOD)
+        else:
+            g["gold"].configure(text=t("gold_behind", n=self._fmt_gold(d)), fg="#e05a5a")
+        g["gold_sides"].configure(text=f"{t('your_team')} {self._fmt_gold(live.my_gold)}  ·  {t('enemy_team')} {self._fmt_gold(live.enemy_gold)}")
+
+    def _game_panel(self):
+        t = self.ctx.t
+        live = self.snap.live
+        self._live_missing = live is None
+        c = card(self.match_box, stripe=T.ACCENT_LINE, bg=T.PANEL_DARK)
+        c.master.pack(fill="x")
+        label(c, t("in_game"), 13, "bold").pack(fill="x")
+        if live is None:
+            label(c, t("live_waiting"), 10, fg=T.MUTED).pack(fill="x", pady=(6, 0))
+        row = tk.Frame(c, bg=T.PANEL_DARK)
+        row.pack(fill="x", pady=(8, 0))
+        g = {}
+        for key, title in (("time", t("game_time")), ("score", t("score"))):
+            box = tk.Frame(row, bg=T.PANEL_DARK)
+            box.pack(side="left", padx=(0, 40))
+            label(box, title, 9, "bold", fg=T.MUTED).pack(anchor="w")
+            g[key] = label(box, "", 22, "bold")
+            g[key].pack(anchor="w")
+        label(c, t("gold_title"), 9, "bold", fg=T.MUTED).pack(fill="x", pady=(12, 0))
+        g["gold"] = label(c, "", 16, "bold")
+        g["gold"].pack(fill="x")
+        g["gold_sides"] = label(c, "", 10, fg="#c9c2b2")
+        g["gold_sides"].pack(fill="x")
+        label(c, t("gold_note"), 8, fg=T.DIM, wrap=500).pack(fill="x", pady=(6, 0))
+        self.game_labels = g
+        self._fill_game(live)
 
     def _resolve_enemy(self, their, lane):
         ctx = self.ctx
@@ -171,6 +247,10 @@ class MainTab:
             if box.winfo_exists():
                 for w in box.winfo_children():
                     w.destroy()
+        if self.snap and self.snap.phase in ("GameStart", "InProgress"):
+            self._game_panel()
+            self._build_panel(self.match_box)
+            return
         if not self.snap or self.snap.phase != "ChampSelect":
             label(self.match_box, self.ctx.t("cs_panels_hint"), 10, fg=T.MUTED, wrap=520).pack(fill="x")
             return
@@ -196,14 +276,16 @@ class MainTab:
         lb.image = img
         return lb, (it.name if it else str(iid))
 
-    def _build_panel(self):
+    def _build_panel(self, parent=None):
         ctx, t = self.ctx, self.ctx.t
         if not self.build_key:
             return
         cid = self.build_key[0]
         ch = ctx.gd.champ_by_id.get(cid)
-        c = card(self.build_box, stripe=T.ACCENT, bg=T.PANEL_DARK)
-        c.master.pack(fill="x")
+        live = self.snap.live if self.snap else None
+        owned = set(live.my_items) if live else set()
+        c = card(parent or self.build_box, stripe=T.ACCENT, bg=T.PANEL_DARK)
+        c.master.pack(fill="x", pady=(12, 0) if parent else 0)
         head = tk.Frame(c, bg=T.PANEL_DARK)
         head.pack(fill="x")
         self._portrait(head, cid, 44).pack(side="left", padx=(0, 10))
@@ -241,9 +323,11 @@ class MainTab:
                 row.pack(fill="x", pady=1)
                 if numbered:
                     label(row, str(n + 1) if n < len(b.core) else "+", 9, "bold", fg=T.MUTED, width=2).pack(side="left")
-                lb, name = self._item(row, iid, 30, border=T.ACCENT_LINE if numbered and n < len(b.core) else T.BORDER_LIGHT)
+                have = iid in owned
+                lb, name = self._item(row, iid, 30, border=T.GOOD if have else (T.ACCENT_LINE if numbered and n < len(b.core) else T.BORDER_LIGHT))
                 lb.pack(side="left", padx=(0, 8))
-                label(row, name, 10, "bold" if numbered else "normal").pack(side="left")
+                label(row, name + (f"  {t('owned')}" if have else ""), 10, "bold" if numbered else "normal",
+                      fg=T.GOOD if have else T.TEXT).pack(side="left")
         if b.late:
             label(c, t("late"), 9, "bold", fg=T.MUTED).pack(fill="x", pady=(10, 2))
             row = tk.Frame(c, bg=T.PANEL_DARK)

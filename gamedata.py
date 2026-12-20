@@ -79,6 +79,7 @@ class Item:
     id: int
     name: str
     icon: str
+    gold: int = 0  # toplam değeri
 
 
 class GameData:
@@ -144,7 +145,8 @@ class GameData:
             self.styles.append(Style(sid, s["name"], s["icon"], slots[0], slots[1:]))
         self._spells = {int(v["key"]): Spell(int(v["key"]), v["id"], v["name"], v["image"]["full"])
                         for v in raw["summoner.json"]["data"].values()}
-        self._items = {int(k): Item(int(k), v["name"], v["image"]["full"]) for k, v in raw["item.json"]["data"].items()}
+        self._items = {int(k): Item(int(k), v["name"], v["image"]["full"], int((v.get("gold") or {}).get("total") or 0))
+                       for k, v in raw["item.json"]["data"].items()}
 
     # --- sorgular ---
     def style(self, sid: int) -> Style | None:
@@ -158,6 +160,10 @@ class GameData:
 
     def item(self, iid: int) -> Item | None:
         return self._items.get(iid)
+
+    def item_cost(self, iid) -> int | None:
+        it = self._items.get(iid)
+        return it.gold if it else None
 
     def shard_name(self, sid: int) -> str:
         s = SHARDS.get(sid)

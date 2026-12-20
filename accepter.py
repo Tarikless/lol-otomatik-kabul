@@ -13,6 +13,7 @@ from typing import Callable
 import i18n
 from champselect import Planner, duo_partner, my_lane
 from lcu import Credentials, LcuClient, LcuError, find_credentials
+from livegame import LiveGameError
 from opgg import LANE_TO_OPGG, OpggError
 from runes import apply_runes, apply_spells
 from settings import Settings
@@ -52,6 +53,7 @@ class Snapshot:
     shown: int | None = None          # gösterilen/kilitlenen şampiyonum
     their: list = field(default_factory=list)  # rakiplerin seçtiği şampiyonlar
     partner: int | None = None        # ikili ortağımın şampiyonu
+    live: object | None = None        # oyun sırasında livegame.LiveGame
 
 
 class AutoAccepter:
@@ -64,6 +66,7 @@ class AutoAccepter:
         settings: Settings | None = None,
         opgg=None,
         run_async: Callable[[Callable[[], None]], None] = _thread,
+        live_reader: Callable[[], object] | None = None,
     ):
         self.find = find
         self.make_client = make_client
@@ -72,6 +75,7 @@ class AutoAccepter:
         self.settings = settings or Settings()
         self.opgg = opgg
         self.run_async = run_async
+        self.live_reader = live_reader  # oyun sırasında canlı veri (pencere bağlar)
         self.log: Callable[[str], None] = lambda line: None  # pencere bir dosyaya bağlar
         self.alias_of: Callable[[int], str | None] = lambda cid: None  # şampiyon id -> op.gg/Riot alias
         self.name_of: Callable[[int], str] = lambda cid: str(cid)
@@ -140,6 +144,11 @@ class AutoAccepter:
         self._reset()
         if phase == "ChampSelect":
             return self._champ_select()
+        if phase == "InProgress" and self.live_reader:
+            try:
+                self.snapshot.live = self.live_reader()
+            except LiveGameError:
+                self.snapshot.live = None
         return self.t(f"ph_{phase}") if phase in PHASES else self.t("ph_other", phase=phase)
 
     # ---- kabul ----
