@@ -94,6 +94,20 @@ def label(parent, text="", size=10, weight="normal", fg=T.TEXT, bg=None, wrap=0,
                     wraplength=wrap, **kw)
 
 
+class _EntryText:
+    """StringVar yerine: silinen değişkenler başka iş parçacığında çöpe gidince Tk uyarı veriyordu."""
+
+    def __init__(self, entry: tk.Entry):
+        self.entry = entry
+
+    def get(self) -> str:
+        return self.entry.get()
+
+    def set(self, text: str) -> None:
+        self.entry.delete(0, "end")
+        self.entry.insert(0, text)
+
+
 class ChampSearch(tk.Frame):
     """Yazarak şampiyon arama: tıklayınca boşalır, yazdıkça eşleşen ilk 6 şampiyon altta listelenir.
     Enter ilk sonucu seçer, Esc kapatır; seçim yapılmazsa eski değer geri gelir."""
@@ -109,11 +123,12 @@ class ChampSearch(tk.Frame):
         self.on_change = on_change
         self.accent = accent
         self.not_found = not_found
-        self.var = tk.StringVar(value=self._champ_name(value))
-        self.entry = tk.Entry(self, textvariable=self.var, bg=T.CHIP, fg=T.TEXT, insertbackground=T.TEXT,
+        self.entry = tk.Entry(self, bg=T.CHIP, fg=T.TEXT, insertbackground=T.TEXT,
                               relief="flat", font=T.font(11), width=width, highlightthickness=1,
                               highlightbackground=T.BORDER_LIGHT, highlightcolor=accent)
         self.entry.pack(fill="x", ipady=5)
+        self.var = _EntryText(self.entry)
+        self.var.set(self._champ_name(value))
         self.popup: tk.Toplevel | None = None
         self.matches: list = []
         self.entry.bind("<FocusIn>", self._focus)
