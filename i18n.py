@@ -57,6 +57,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "cs_no_option": "Listende uygun şampiyon kalmadı, sen seç", "cs_manual": "Elle seçtin: {champ}",
         "cs_idle": "Şampiyon seçimi", "cs_runes_ok": "rünler yüklendi", "cs_runes_full": "Rün sayfası için yer yok",
         "cs_runes_err": "rünler yüklenemedi",
+        "cs_panels_hint": "Şampiyon seçimine girince burada gösterilen şampiyonun build'i, rakibine karşı en iyi şampiyonlar ve takım arkadaşınla uyumlu şampiyonlar görünür.",
     },
     "en": {
         "app_title": "LoL Auto Accept",
@@ -112,6 +113,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "cs_no_option": "No available champion left in your list, pick yourself", "cs_manual": "You picked manually: {champ}",
         "cs_idle": "Champion select", "cs_runes_ok": "runes set", "cs_runes_full": "No room for a rune page",
         "cs_runes_err": "couldn't set runes",
+        "cs_panels_hint": "In champion select this shows the build for your champion, the best picks against your lane opponent and the champions that work best with your teammate.",
     },
 }
 
